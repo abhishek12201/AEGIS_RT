@@ -1,0 +1,787 @@
+# AEGIS RT
+## Product Requirements Document (PRD)
+
+**Product name:** AEGIS RT  
+**Full name:** Autonomous Equipment Guard & Independent Safety Runtime  
+**Category:** Robotics & Medical  
+**Secondary prize target:** Best Use of QNX-Specific Technologies  
+**Platform:** QNX SDP 8.0 running in QEMU  
+**Project type:** QNX-native real-time robotics safety-supervision demonstrator  
+**Development approach:** Solo developer using GitHub Copilot  
+**Available focused development time:** Approximately 6 hours
+
+---
+
+# 1. Product Summary
+
+## 1.1 The problem
+
+Autonomous robots depend on software controllers to make decisions, process sensor information, and issue movement commands.
+
+What happens when that controller:
+
+- Crashes unexpectedly?
+- Stops responding?
+- Sends outdated sensor information?
+- Misses its execution deadline?
+- Continues running but produces invalid data?
+
+A conventional application may simply stop functioning or continue operating with bad information. In a real robotic system, this can create dangerous conditions.
+
+The system needs an independent component capable of detecting controller failures and initiating a safe response.
+
+## 1.2 The solution
+
+AEGIS RT is an independent, QNX-native safety-supervision demonstrator for autonomous robotic systems.
+
+It runs a simulated autonomous robot controller alongside an independent safety supervisor.
+
+The controller periodically sends heartbeat messages and simulated operational data. The supervisor monitors those messages, detects abnormal behavior, and transitions the simulated robot into a safe state when a fault is detected.
+
+The application also allows users to deliberately inject faults and observe how the supervisor responds.
+
+**The central demonstration:**
+
+A simulated robot is operating normally. The user freezes or crashes its controller. The independent QNX supervisor detects the failure, triggers a safe stop, records the incident, and reports how quickly it reacted.
+
+The supervisor must remain operational even when the controller fails.
+
+## 1.3 Product positioning
+
+AEGIS RT is not another robot simulator.
+
+It demonstrates an important architectural principle: **the component responsible for detecting a controller failure should not depend on that controller continuing to function.**
+
+The product demonstrates how QNX-native interprocess communication, process isolation, and timing facilities can support independent supervision.
+
+It is an engineering demonstrator, not a certified functional-safety product or a deployable industrial safety controller.
+
+---
+
+# 2. Target Users
+
+### Primary: Robotics and embedded-systems engineers
+
+People developing autonomous robots, industrial automation systems, and other real-time applications.
+
+Their needs:
+
+- Understand how independent supervision works.
+- Test failure scenarios.
+- Observe fault-detection behavior.
+- Evaluate recovery behavior.
+- Understand the value of QNX for reliability-sensitive applications.
+
+### Secondary: QNX developers
+
+Developers learning QNX SDP 8.0 who want to understand native IPC, process separation, timing, and real-time application design through a practical project.
+
+### Judging audience
+
+QNX engineers and hackathon judges evaluating whether the project demonstrates meaningful QNX usage, engineering depth, a coherent product, and a credible real-world application.
+
+---
+
+# 3. Core User Experience
+
+## 3.1 First launch
+
+When the application starts, the user should see a clear terminal-based control interface.
+
+It must display:
+
+- AEGIS RT product name.
+- QNX version and target information where available.
+- Supervisor process status.
+- Robot controller status.
+- Current simulated robot state.
+- Heartbeat status.
+- Fault-detection threshold.
+- Available fault-injection commands.
+
+The interface should immediately communicate that this is a real-time supervision system, not a generic desktop application.
+
+## 3.2 Normal operation
+
+The simulated robot controller periodically sends heartbeat messages to the independent supervisor.
+
+The supervisor:
+
+1. Receives heartbeat messages.
+2. Validates their sequence numbers and data.
+3. Tracks the last valid heartbeat.
+4. Measures elapsed time using a monotonic clock.
+5. Maintains the simulated robot's operating state.
+6. Displays system health and operational statistics.
+
+The normal state should be visually obvious:
+
+`ROBOT: RUNNING`
+
+`CONTROLLER: HEALTHY`
+
+`SUPERVISOR: ACTIVE`
+
+`SAFETY STATE: ARMED`
+
+## 3.3 Fault injection
+
+The user can deliberately trigger different controller failures.
+
+When a fault occurs:
+
+1. The controller exhibits the selected failure.
+2. The supervisor independently detects the abnormal condition.
+3. The supervisor transitions the simulated robot into SAFE_STOP.
+4. The event is recorded.
+5. The interface reports the fault type and measured detection time.
+
+The transition must be visible and understandable without reading source code.
+
+## 3.4 Recovery
+
+After a fault, the system should remain in SAFE_STOP.
+
+The user must be able to:
+
+1. Inspect the fault event.
+2. Restart or restore the simulated controller.
+3. Send a valid recovery heartbeat.
+4. Explicitly re-arm the simulated robot.
+5. Observe the transition back to normal operation.
+
+Recovery must never happen automatically just because the controller starts sending messages again.
+
+---
+
+# 4. Epics and User Stories
+
+## Epic 1: Independent QNX Safety Supervisor
+
+**Goal:** Maintain an independent monitoring process that does not rely on the robot controller remaining healthy.
+
+### Story 1.1 — Independent supervision
+
+As a robotics engineer, I want the safety supervisor to run independently of the robot controller so that a controller failure does not disable supervision.
+
+Acceptance criteria:
+
+- The supervisor and controller execute as separate processes on QNX.
+- The supervisor can receive and process controller messages.
+- The supervisor maintains its own operational state.
+- Terminating the controller does not terminate the supervisor.
+- The supervisor remains available to detect and report the missing heartbeat.
+- The supervisor can initiate SAFE_STOP without requiring cooperation from the failed controller.
+
+### Story 1.2 — Controller heartbeat
+
+As a robotics engineer, I want the controller to send periodic heartbeat messages so that the supervisor can determine whether it is responsive.
+
+Acceptance criteria:
+
+- The controller sends periodic heartbeat messages.
+- Each heartbeat contains a monotonically increasing sequence number.
+- The supervisor records the time of the latest valid heartbeat.
+- The supervisor detects a heartbeat timeout.
+- Duplicate or invalid sequence numbers are rejected or flagged.
+- The supervisor does not consider an invalid heartbeat evidence of controller health.
+
+### Story 1.3 — Supervisor health
+
+As a user, I want to see whether the independent supervisor is operational so that I can distinguish controller failures from supervisor failures.
+
+Acceptance criteria:
+
+- The interface displays supervisor status.
+- The supervisor reports its own monitoring activity.
+- A controller failure does not incorrectly mark the supervisor as failed.
+- Fault events are recorded independently of controller output.
+
+---
+
+## Epic 2: Fault Detection and Classification
+
+**Goal:** Detect multiple classes of controller failure.
+
+### Story 2.1 — Controller crash detection
+
+As a robotics engineer, I want the system to detect when the controller terminates unexpectedly so that the simulated robot can enter a safe state.
+
+Acceptance criteria:
+
+- The controller can be terminated during normal operation.
+- The supervisor detects the absence of valid heartbeats.
+- The supervisor changes the simulated robot state to SAFE_STOP.
+- The fault is classified as a heartbeat timeout or controller unresponsive event.
+- The supervisor remains operational.
+
+### Story 2.2 — Controller freeze detection
+
+As a robotics engineer, I want the system to detect when a controller is still running but stops sending heartbeats.
+
+Acceptance criteria:
+
+- A freeze scenario can be triggered.
+- The controller stops sending valid heartbeats.
+- The supervisor detects the missed heartbeat deadline.
+- SAFE_STOP is activated.
+- The incident is classified separately from a normal shutdown when possible.
+
+### Story 2.3 — Stale-data detection
+
+As a robotics engineer, I want the supervisor to reject outdated controller information so that old data cannot be mistaken for healthy operation.
+
+Acceptance criteria:
+
+- The fault injector can generate repeated or stale sequence numbers.
+- The supervisor identifies the invalid sequence.
+- The invalid message does not refresh the last-valid-heartbeat timestamp.
+- The incident is logged.
+- The simulated robot enters SAFE_STOP if the fault causes the configured safety condition to be violated.
+
+### Story 2.4 — Deadline violation detection
+
+As a robotics engineer, I want the system to detect a controller that responds too late so that timing violations are visible.
+
+Acceptance criteria:
+
+- The heartbeat timeout is configurable or clearly defined.
+- The supervisor uses a monotonic clock for elapsed-time measurement.
+- A delayed heartbeat can be simulated.
+- The supervisor records the deadline violation.
+- The system reports the measured detection latency.
+
+---
+
+## Epic 3: Fault Injection Laboratory
+
+**Goal:** Make the system demonstrable and repeatable.
+
+### Story 3.1 — Fault selection
+
+As a user, I want to trigger specific failure scenarios so that I can evaluate the supervisor under different conditions.
+
+The minimum supported scenarios are:
+
+1. **CRASH:** Controller terminates.
+2. **FREEZE:** Controller stops sending heartbeats while remaining alive.
+3. **STALE DATA:** Controller sends repeated or outdated sequence numbers.
+4. **DEADLINE MISS:** Controller sends a heartbeat after the allowed deadline.
+
+Acceptance criteria:
+
+- Each scenario can be selected through a documented command or argument.
+- Each scenario produces its intended behavior.
+- The supervisor identifies the corresponding fault.
+- The fault can be reproduced reliably.
+- A normal run remains possible after restarting the processes.
+
+### Story 3.2 — Repeatable demonstrations
+
+As a judge, I want to reproduce a failure scenario without manually editing source code so that I can verify the project.
+
+Acceptance criteria:
+
+- The repository contains documented commands for every supported scenario.
+- The commands work on the documented QNX target.
+- The demo does not require external services.
+- A normal scenario and at least two fault scenarios can be demonstrated consistently.
+
+---
+
+## Epic 4: Safe-State Management and Recovery
+
+**Goal:** Make the system demonstrate an explicit, controlled safety response.
+
+### Story 4.1 — Safe-state activation
+
+As a robotics engineer, I want the supervisor to initiate a safe state when a fault is detected so that controller failure cannot leave the simulated robot marked as operational.
+
+Acceptance criteria:
+
+- The supervisor maintains the simulated robot state.
+- The normal state is RUNNING.
+- A qualifying fault causes a transition to SAFE_STOP.
+- SAFE_STOP is initiated by the supervisor.
+- The controller is not required to respond to the stop command.
+- Once activated, SAFE_STOP cannot be silently overridden by ordinary controller messages.
+
+### Story 4.2 — Recovery and re-arming
+
+As a user, I want to restore normal operation through an explicit recovery process so that a fault does not disappear without acknowledgment.
+
+Acceptance criteria:
+
+- The system remains in SAFE_STOP after a fault.
+- The controller can be restarted.
+- A valid heartbeat is required before recovery can proceed.
+- An explicit re-arm action is required.
+- The interface reports the recovery transition.
+- The fault remains in the incident history.
+
+---
+
+## Epic 5: Observability and Performance Reporting
+
+**Goal:** Turn the technical implementation into an understandable product demonstration.
+
+### Story 5.1 — Live system status
+
+As a judge, I want to see the robot, controller, and supervisor states so that I can understand what is happening without inspecting the source code.
+
+Acceptance criteria:
+
+- The interface displays the controller state.
+- The interface displays the supervisor state.
+- The interface displays the simulated robot state.
+- The interface displays heartbeat status.
+- The interface displays the latest fault, if any.
+- The interface clearly distinguishes normal operation from SAFE_STOP.
+
+### Story 5.2 — Fault event history
+
+As a robotics engineer, I want to inspect fault events so that I can understand what happened during a test.
+
+Acceptance criteria:
+
+- Each detected fault generates an event.
+- Events include fault type and timestamp.
+- Events include the measured detection latency where applicable.
+- The system records safe-state activation.
+- The system records recovery and re-arm events.
+
+### Story 5.3 — Performance metrics
+
+As a judge, I want to see measurable results rather than unsupported claims so that I can evaluate the engineering implementation.
+
+Acceptance criteria:
+
+The application reports:
+
+- Heartbeats received.
+- Valid heartbeats received.
+- Invalid or stale messages.
+- Faults detected.
+- Safe-state activations.
+- Last heartbeat age.
+- Detection latency for each fault.
+- Minimum, maximum, and average detection latency when enough samples exist.
+
+The system must distinguish measured results from configured thresholds.
+
+Do not claim hard real-time guarantees or certified safety performance based on QEMU measurements.
+
+---
+
+# 5. Product Interface
+
+## 5.1 Interface requirements
+
+The primary interface should be a clean terminal dashboard that runs on the QNX target.
+
+A graphical web dashboard is not required.
+
+The interface should prioritize readability and live system status over decoration.
+
+Suggested layout:
+
+```text
+============================================================
+                       AEGIS RT
+       INDEPENDENT ROBOT SAFETY SUPERVISION SYSTEM
+============================================================
+
+PLATFORM
+  Operating System : QNX SDP 8.0
+  Target           : QEMU
+  Supervisor       : ACTIVE
+
+ROBOT STATUS
+  Controller       : HEALTHY
+  Robot State      : RUNNING
+  Safety State     : ARMED
+  Heartbeat        : RECEIVING
+  Last Heartbeat   : [measured age]
+
+FAULT MONITOR
+  Crash Detection  : ENABLED
+  Freeze Detection : ENABLED
+  Stale Data       : ENABLED
+  Deadline Monitor : ENABLED
+
+PERFORMANCE
+  Heartbeats       : [count]
+  Faults Detected  : [count]
+  Safe Stops       : [count]
+  Last Detection   : [measured latency]
+
+COMMANDS
+  crash
+  freeze
+  stale
+  deadline
+  status
+  recover
+  quit
+
+============================================================
+```
+
+When a fault occurs, the interface should immediately emphasize:
+
+```text
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+                  SAFETY EVENT DETECTED
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+FAULT              : CONTROLLER UNRESPONSIVE
+SUPERVISOR          : ACTIVE
+ROBOT STATE         : SAFE_STOP
+DETECTION LATENCY   : [measured value]
+RECOVERY            : OPERATOR ACTION REQUIRED
+
+The simulated robot has entered a safe state.
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+```
+
+The final implementation can use a more polished terminal layout, provided it remains reliable in the QNX environment.
+
+---
+
+# 6. What We Are Building
+
+The project must prioritize the following capabilities in this order.
+
+## P0 — Mandatory for a valid project
+
+1. A QNX SDP 8.0 application that builds and runs in QEMU.
+2. An independent controller process and supervisor process.
+3. QNX-native interprocess communication.
+4. Periodic heartbeat monitoring.
+5. Independent timeout detection.
+6. Supervisor-initiated SAFE_STOP.
+7. At least two working fault-injection scenarios.
+8. A repeatable demonstration.
+
+## P1 — Required for a competitive submission
+
+1. Four fault-injection scenarios.
+2. Stale-message validation.
+3. Explicit recovery and re-arm.
+4. Live terminal status interface.
+5. Measured fault-detection latency.
+6. Fault event history.
+7. Automated or repeatable test scenarios.
+8. Clear QNX-specific implementation documentation.
+
+## P2 — Only if P0 and P1 are complete
+
+1. More detailed performance summaries.
+2. Configurable heartbeat thresholds.
+3. Exportable fault logs.
+4. A polished tutorial explaining the QNX architecture.
+5. Additional fault scenarios.
+
+---
+
+# 7. Technical and Platform Constraints
+
+These are implementation constraints for the development agent. The developer must verify the exact APIs and build commands against the installed QNX SDP 8.0 environment.
+
+## 7.1 Platform
+
+- Target operating system: QNX SDP 8.0.
+- Execution target: QEMU.
+- Primary development environment: existing QNX development setup.
+- The project must actually execute on QNX, not merely compile on Windows or Linux.
+- Do not introduce cloud dependencies or external services.
+
+## 7.2 QNX-native implementation
+
+The project must use genuine QNX capabilities.
+
+Prioritize:
+
+- Native QNX message-passing mechanisms.
+- Independent process execution.
+- QNX-supported timing facilities.
+- Monotonic clock measurements.
+- QNX-native build configuration.
+
+Relevant message-passing APIs to investigate include:
+
+- `ChannelCreate()`
+- `ConnectAttach()`
+- `MsgSend()`
+- `MsgReceive()`
+- `MsgReply()`
+
+Use only the APIs supported by the installed SDK and verify their correct usage.
+
+Official documentation:
+https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Message_API.html
+
+https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.getting_started/topic/s1_msg_Message_handling.html
+
+For timing, investigate QNX-supported monotonic-clock and timer facilities:
+
+https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timertimeout.html
+
+## 7.3 Architecture requirements
+
+The logical architecture consists of:
+
+**Robot Controller**
+- Simulates a robot's operational controller.
+- Generates periodic heartbeats.
+- Generates sequence numbers.
+- Supports controlled fault injection.
+
+**AEGIS Safety Supervisor**
+- Runs independently.
+- Receives controller messages.
+- Validates heartbeat information.
+- Tracks elapsed time.
+- Detects controller failures.
+- Initiates SAFE_STOP.
+- Maintains event history and performance statistics.
+
+**Terminal Interface**
+- Shows operational state.
+- Displays detected faults.
+- Exposes commands for testing and recovery.
+- Reports measured performance.
+
+The supervisor must not depend on the controller to execute the safe-state transition.
+
+## 7.4 Implementation discipline
+
+- Prefer simple, maintainable C/C++.
+- Avoid unnecessary frameworks.
+- Avoid adding a web server, database, cloud service, or external dependency.
+- Do not simulate QNX behavior using a Windows or Linux process and present it as QNX execution.
+- Do not replace native QNX IPC with ordinary local sockets merely to simplify implementation.
+- Do not fabricate performance measurements.
+- Do not hardcode a successful result when a fault has not actually been detected.
+- Do not add complex features before the core application works.
+
+If a proposed API is unavailable or behaves differently in the installed environment, inspect the installed headers and official SDK examples before choosing an alternative.
+
+---
+
+# 8. Edge Cases and Failure Handling
+
+The following situations must be considered.
+
+| Scenario | Expected behavior |
+|---|---|
+| Controller crashes | Supervisor detects missing valid heartbeat and activates SAFE_STOP |
+| Controller freezes | Supervisor detects heartbeat timeout |
+| Controller sends duplicate sequence | Message is rejected or flagged |
+| Controller sends stale data | Invalid message does not refresh valid heartbeat time |
+| Controller sends a delayed heartbeat | Deadline violation is recorded |
+| Controller restarts | System remains in SAFE_STOP until explicit re-arm |
+| Controller starts before supervisor | Controller retries connection or reports supervisor unavailable |
+| Supervisor cannot initialize | Application reports failure rather than claiming protection is active |
+| Invalid command entered | Interface displays supported commands |
+| No faults have occurred | Event history displays a clear empty state |
+| Repeated faults occur | Events are recorded without corrupting supervisor state |
+
+The most important edge case is a failed or unavailable supervisor.
+
+The application must never display `SAFETY ACTIVE` if the supervisor has not initialized successfully.
+
+---
+
+# 9. Non-Goals
+
+These are explicitly outside the project scope.
+
+1. **Real robot hardware:** QEMU is the only target available. No physical actuator or robot integration is required.
+2. **Certified functional safety:** The project is not an IEC 61508, ISO 13849, or ISO 26262 certified safety system.
+3. **Production deployment:** This is a demonstrator, not a production-ready industrial controller.
+4. **Machine learning:** AI-based fault prediction is unnecessary. Deterministic fault detection is the central product.
+5. **Complex graphics:** A graphical robotics simulator is not required.
+6. **Cloud connectivity:** The system must work offline.
+7. **Distributed robotics:** Multiple robots and network-wide coordination are outside the initial scope.
+8. **Automatic unsafe recovery:** The supervisor must require explicit re-arming.
+
+---
+
+# 10. Definition of Done
+
+AEGIS RT is considered submission-ready only when all mandatory conditions are met.
+
+### Functional
+
+- [ ] QNX SDP 8.0 build succeeds.
+- [ ] Application executes in QEMU.
+- [ ] Controller and supervisor are separate processes.
+- [ ] QNX-native IPC works.
+- [ ] Heartbeats are received and validated.
+- [ ] Controller crash is detected.
+- [ ] Controller freeze is detected.
+- [ ] SAFE_STOP is activated independently.
+- [ ] Recovery requires explicit re-arming.
+- [ ] Detection latency is measured.
+- [ ] At least two fault scenarios work repeatedly.
+
+### Product quality
+
+- [ ] Terminal interface clearly shows system state.
+- [ ] Fault messages are understandable.
+- [ ] Event history is available.
+- [ ] Invalid commands are handled.
+- [ ] Normal operation and recovery are demonstrable.
+- [ ] No fabricated metrics or false safety claims exist.
+
+### Submission
+
+- [ ] Public GitHub repository.
+- [ ] Open-source license file.
+- [ ] QNX SDP 8.0 build and run instructions.
+- [ ] QEMU target instructions.
+- [ ] Toolchain details.
+- [ ] QNX-specific source files and APIs identified in README.
+- [ ] Public YouTube demo under three minutes.
+- [ ] Demo visibly shows the application functioning on QNX.
+- [ ] Project description explains the problem, architecture, QNX connection, and measured results.
+
+---
+
+# 11. The Winning Demonstration
+
+The demo must make the value of the project obvious within the first 30 seconds.
+
+### Suggested sequence
+
+**0:00–0:20 — Introduce the problem**
+
+Show AEGIS RT running on QNX 8.0 in QEMU.
+
+Show the robot controller operating normally and the independent supervisor monitoring it.
+
+**0:20–0:45 — Demonstrate normal operation**
+
+Show heartbeat messages, sequence numbers, and normal operating status.
+
+**0:45–1:15 — Inject a controller failure**
+
+Trigger a controller freeze or crash.
+
+The supervisor must detect the failure and independently transition the robot into SAFE_STOP.
+
+**1:15–1:40 — Show the engineering result**
+
+Display the fault classification, measured detection latency, and event history.
+
+**1:40–2:10 — Demonstrate recovery**
+
+Restart the controller, send valid heartbeats, and explicitly re-arm the simulated robot.
+
+**2:10–2:45 — Explain why QNX matters**
+
+Briefly show the QNX-native IPC implementation, independent processes, and timing logic.
+
+End with the core message:
+
+"AEGIS RT demonstrates how an independent real-time supervisor can detect controller failure and initiate a safe response without depending on the failed controller."
+
+The video must show actual QNX execution. A terminal recording from a host operating system is not a substitute.
+
+---
+
+# 12. Development Priorities
+
+The developer must follow this sequence.
+
+### Milestone 1 — Prove QNX execution
+
+Build and run the smallest possible QNX application.
+
+Verify that the toolchain, SDK, and QEMU target work.
+
+### Milestone 2 — Prove independent processes
+
+Launch the controller and supervisor as separate QNX processes.
+
+Verify that terminating the controller does not terminate the supervisor.
+
+### Milestone 3 — Prove native communication
+
+Implement controller-to-supervisor communication using QNX-native IPC.
+
+Verify that valid heartbeat messages arrive.
+
+### Milestone 4 — Prove the safety response
+
+Stop or freeze the controller.
+
+Verify that the supervisor independently detects the failure and changes the simulated robot state to SAFE_STOP.
+
+**This is the most important milestone. Do not move on until it works.**
+
+### Milestone 5 — Add fault injection and metrics
+
+Implement the remaining scenarios, detection measurements, and event history.
+
+### Milestone 6 — Finish the product
+
+Add the terminal interface, test the complete flow, prepare the README, and record the demonstration.
+
+---
+
+# 13. Product Success Metrics
+
+The project should report actual measured values rather than marketing claims.
+
+| Metric | Success condition |
+|---|---|
+| QNX execution | Application demonstrably runs on QNX SDP 8.0 |
+| Process independence | Supervisor survives controller termination |
+| Fault detection | At least two fault scenarios detected correctly |
+| Safe-state response | Supervisor initiates SAFE_STOP |
+| Recovery | Explicit re-arm restores normal operation |
+| Measurement | Detection latency is reported from actual observations |
+| Repeatability | Demonstration can be repeated without source-code changes |
+| Reproducibility | Another developer can follow the repository instructions |
+
+Do not claim a specific maximum response time until it has been measured and verified.
+
+---
+
+# 14. Instructions to the Development Agent
+
+You are implementing AEGIS RT for the QNX Global Hackathon.
+
+The objective is to produce a technically credible, polished, working QNX SDP 8.0 project.
+
+The developer has limited C/C++ experience and approximately six focused hours. Therefore:
+
+1. Inspect the existing project directory and QNX environment before changing anything.
+2. Identify the actual QNX SDP 8.0 compiler, toolchain, target, and build workflow.
+3. Inspect available SDK examples and headers before selecting APIs.
+4. Build the smallest possible QNX application first.
+5. Implement the independent supervisor before building interface features.
+6. Verify every milestone on QEMU.
+7. Keep the implementation small and reliable.
+8. Do not invent APIs, build commands, test results, or successful execution.
+9. If a milestone fails, diagnose it before proceeding.
+10. Maintain a README with verified build and execution instructions.
+11. Keep the code understandable enough for the developer to explain to QNX judges.
+
+**Work in small, verified stages. Do not generate the entire project in one uncontrolled pass.**
+
+At the beginning, return:
+
+- Your understanding of the product.
+- The detected QNX environment and toolchain.
+- The proposed minimal project structure.
+- The first implementation milestone.
+- Any blocking environment issues.
+
+Then implement Milestone 1 only and report its actual result.
+
+Wait for verification before proceeding to the next milestone.
+
+**Final objective:** AEGIS RT must be a working QNX-native fault-supervision demonstrator, not a collection of mocked interfaces or a polished simulation that does not genuinely use QNX.
