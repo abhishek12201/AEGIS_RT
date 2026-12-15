@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEGIS RT Command Centre</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">AEGIS RT</div>
+        <div class="brand-subtitle">AUTONOMOUS EQUIPMENT GUARD &amp; INDEPENDENT SAFETY RUNTIME</div>
+      </div>
+    </div>
+    <div class="header-meta">
+      <div class="meta-item"><span>PLATFORM</span><strong>QNX 8.0</strong></div>
+      <div class="meta-item"><span>TARGET</span><strong>x86_64 VirtualBox</strong></div>
+      <div class="meta-item"><span>SUPERVISOR</span><strong id="supervisorStatus">CHECKING</strong></div>
+      <div class="live-clock" id="liveClock">--:--:--</div>
+    </div>
+  </header>
+
+  <main class="command-grid">
+    <section class="left-rail">
+      <section class="safety-panel" id="safetyPanel" aria-live="polite">
+        <div class="panel-label">PRIMARY SAFETY STATE</div>
+        <div class="safety-main">
+          <div class="state-beacon" id="stateBeacon"></div>
+          <div>
+            <div class="state-name" id="safetyState">DISCONNECTED</div>
+            <div class="state-caption" id="stateCaption">Awaiting supervisor telemetry</div>
+          </div>
+        </div>
+        <div class="heartbeat-track" id="heartbeatTrack">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </section>
+
+      <section class="panel architecture-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">PROCESS ARCHITECTURE</div>
+            <h2>Independent supervision</h2>
+          </div>
+          <div class="connection-badge" id="ipcBadge">IPC UNKNOWN</div>
+        </div>
+
+        <div class="architecture">
+          <div class="process-node" id="controllerNode">
+            <div class="node-icon">C</div>
+            <div>
+              <div class="node-title">ROBOT CONTROLLER</div>
+              <div class="node-status" id="controllerStatus">UNKNOWN</div>
+              <div class="node-meta">PID <strong id="controllerPid">N/A</strong></div>
+            </div>
+          </div>
+
+          <div class="ipc-route">
+            <span class="route-arrow" id="heartbeatArrow"></span>
+            <span>QNX NAMED IPC</span>
+            <span class="route-pulse" id="routePulse"></span>
+          </div>
+
+          <div class="process-node" id="supervisorNode">
+            <div class="node-icon">S</div>
+            <div>
+              <div class="node-title">INDEPENDENT SAFETY SUPERVISOR</div>
+              <div class="node-status" id="supervisorNodeStatus">UNKNOWN</div>
+              <div class="node-meta">CHANNEL <strong>aegis_supervisor</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="process-strip">
+          <div><span>HEARTBEAT SEQUENCE</span><strong id="architectureSequence">N/A</strong></div>
+          <div><span>HEARTBEAT AGE</span><strong id="architectureAge">N/A</strong></div>
+          <div><span>IPC CHANNEL</span><strong id="ipcText">NOT VERIFIED</strong></div>
+        </div>
+      </section>
+
+      <section class="panel timeline-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">SUPERVISOR RECORD</div>
+            <h2>Event timeline</h2>
+          </div>
+          <button class="text-button" id="clearTimeline" type="button">CLEAR VIEW</button>
+        </div>
+        <div class="timeline" id="eventTimeline">
+          <div class="timeline-empty">Waiting for supervisor events</div>
+        </div>
+      </section>
+    </section>
+
+    <aside class="right-rail">
+      <section class="panel telemetry-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">LIVE TELEMETRY</div>
+            <h2>Heartbeat instrumentation</h2>
+          </div>
+          <div class="sample-age" id="sampleAge">N/A</div>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric primary-metric">
+            <span>HEARTBEAT SEQUENCE</span>
+            <strong id="metricSequence">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>HEARTBEAT AGE</span>
+            <strong id="metricAge">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>CONFIGURED TIMEOUT</span>
+            <strong>1,500 ms</strong>
+          </article>
+          <article class="metric">
+            <span>LAST DETECTION LATENCY</span>
+            <strong id="metricLatency">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>ACCEPTED HEARTBEATS</span>
+            <strong id="metricAccepted">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>REJECTED HEARTBEATS</span>
+            <strong id="metricRejected">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>TIMEOUT COUNT</span>
+            <strong id="metricTimeouts">N/A</strong>
+          </article>
+          <article class="metric">
+            <span>SAFE_STOP COUNT</span>
+            <strong id="metricSafeStops">N/A</strong>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel fault-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">CONTROL</div>
+            <h2>Fault injection lab</h2>
+          </div>
+        </div>
+        <div class="action-grid">
+          <button class="action-button danger" data-action="terminate" type="button">TERMINATE CONTROLLER</button>
+          <button class="action-button warning" data-action="freeze" type="button">FREEZE CONTROLLER</button>
+          <button class="action-button" data-action="resume" type="button">RESUME CONTROLLER</button>
+          <button class="action-button" data-action="restart" type="button">RESTART CONTROLLER</button>
+          <button class="action-button rearm" data-action="rearm" type="button">REQUEST RE-ARM</button>
+        </div>
+        <div class="action-note" id="actionNote">
+          Actions are sent only to the currently reported controller process.
+        </div>
+      </section>
+
+      <section class="panel recovery-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="eyebrow">RECOVERY RULE</div>
+            <h2>Re-arm qualification</h2>
+          </div>
+        </div>
+        <div class="recovery-track">
+          <div class="recovery-step" id="stepReconnect"><span>1</span><strong>Reconnected</strong></div>
+          <div class="recovery-step" id="stepStable"><span>2</span><strong>Stable validation</strong></div>
+          <div class="recovery-step" id="stepWait"><span>3</span><strong>3-second qualification</strong></div>
+          <div class="recovery-step" id="stepRearm"><span>4</span><strong>Re-arm request</strong></div>
+          <div class="recovery-step" id="stepMonitoring"><span>5</span><strong>Monitoring restored</strong></div>
+        </div>
+        <div class="qualification" id="qualificationStatus">No recovery in progress</div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="confirmationDialog">
+    <form method="dialog">
+      <div class="dialog-eyebrow">CONFIRM CONTROL ACTION</div>
+      <h3 id="dialogTitle">Terminate controller?</h3>
+      <p id="dialogDescription"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="text-button">CANCEL</button>
+        <button value="confirm" class="action-confirm" id="dialogConfirm">CONFIRM</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Build outputs
+/build/
+/dist/
+/aegis_rt
+/supervisor
+
+# Temporary and editor files
+*.tmp
+*.log
+.vscode/
+
+# OS metadata
+Thumbs.db
+.DS_Store
